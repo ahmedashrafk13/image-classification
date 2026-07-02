@@ -7,6 +7,7 @@ Generic training / validation loop with:
   - Per-epoch metric logging
 """
 
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List
@@ -183,23 +184,55 @@ class Trainer:
         epochs: int,
         save_path: Optional[str] = None,
         progressive_unfreeze: Optional[Dict[int, str]] = None,
+        resume_path: Optional[str] = None,
     ) -> TrainHistory:
         """
         progressive_unfreeze: dict mapping epoch number -> layer name to unfreeze.
         e.g. {5: 'layer4', 10: 'layer3', 15: 'layer2'}
+        resume_path: if set, full training state (model/optimizer/scheduler/scaler/
+        early-stopping/history) is checkpointed here every epoch, and reloaded from
+        here on the next call if the file exists — so a killed/disconnected run
+        picks back up at the next epoch instead of restarting. The file is removed
+        once the run reaches a natural end (epoch limit or early stopping).
         """
         from src.model import unfreeze_layer
 
         history = TrainHistory()
         best_val_acc = 0.0
+        start_epoch = 1
 
-        for epoch in range(1, epochs + 1):
+        if resume_path and os.path.exists(resume_path):
+            ckpt = torch.load(resume_path, map_location=self.device, weights_only=False)
+            self.model.load_state_dict(ckpt["model_state"])
+
+            # Re-apply any progressive unfreezes already due by the checkpointed
+            # epoch, in the same order as originally applied, so the optimizer's
+            # param groups line up with the saved optimizer state below.
+            if progressive_unfreeze:
+                for unfreeze_epoch, layer in sorted(progressive_unfreeze.items()):
+                    if unfreeze_epoch <= ckpt["epoch"]:
+                        unfreeze_layer(self.model, layer, optimizer=self.optimizer)
+
+            self.optimizer.load_state_dict(ckpt["optimizer_state"])
+            if self.scheduler and ckpt.get("scheduler_state") is not None:
+                self.scheduler.load_state_dict(ckpt["scheduler_state"])
+            if self.scaler and ckpt.get("scaler_state") is not None:
+                self.scaler.load_state_dict(ckpt["scaler_state"])
+
+            self.early_stopping.best    = ckpt["early_stopping_best"]
+            self.early_stopping.counter = ckpt["early_stopping_counter"]
+            history      = ckpt["history"]
+            best_val_acc = ckpt["best_val_acc"]
+            start_epoch  = ckpt["epoch"] + 1
+            print(f"  Resumed from epoch {ckpt['epoch']} (best val acc so far {best_val_acc*100:.2f}%)")
+
+        for epoch in range(start_epoch, epochs + 1):
             t0 = time.time()
 
             # Progressive unfreeze
             if progressive_unfreeze and epoch in progressive_unfreeze:
                 layer = progressive_unfreeze[epoch]
-                unfreeze_layer(self.model, layer)
+                unfreeze_layer(self.model, layer, optimizer=self.optimizer)
                 print(f"  >> Unfreezing '{layer}' at epoch {epoch}")
 
             train_m = self._train_epoch(train_loader)
@@ -235,9 +268,29 @@ class Trainer:
                     "val_acc":    best_val_acc,
                 }, save_path)
 
+            if resume_path:
+                torch.save({
+                    "epoch":            epoch,
+                    "model_state":      self.model.state_dict(),
+                    "optimizer_state":  self.optimizer.state_dict(),
+                    "scheduler_state":  self.scheduler.state_dict() if self.scheduler else None,
+                    "scaler_state":     self.scaler.state_dict() if self.scaler else None,
+                    "early_stopping_best":    self.early_stopping.best,
+                    "early_stopping_counter": self.early_stopping.counter,
+                    "history":          history,
+                    "best_val_acc":     best_val_acc,
+                }, resume_path)
+
             if self.early_stopping.step(val_m.accuracy):
                 print(f"  Early stopping triggered after {epoch} epochs.")
                 break
 
         print(f"\nBest val accuracy: {best_val_acc*100:.2f}%")
+
+        # Training reached a natural end (not interrupted) — the resume
+        # checkpoint is no longer needed, and leaving it would cause the next
+        # run of this experiment to incorrectly resume from a finished state.
+        if resume_path and os.path.exists(resume_path):
+            os.remove(resume_path)
+
         return history

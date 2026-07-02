@@ -63,13 +63,21 @@ def build_model(
     return model
 
 
-def unfreeze_layer(model: nn.Module, layer_name: str):
-    """Progressively unfreeze a named layer during training."""
+def unfreeze_layer(model: nn.Module, layer_name: str, optimizer: torch.optim.Optimizer = None):
+    """
+    Progressively unfreeze a named layer during training.
+    If `optimizer` is given, the newly-trainable params are also added to its
+    first param group — otherwise the optimizer never updates them, since it
+    was constructed before this layer became trainable.
+    """
     layer = getattr(model, layer_name, None)
     if layer is None:
         raise ValueError(f"Model has no attribute '{layer_name}'")
-    for param in layer.parameters():
+    params = list(layer.parameters())
+    for param in params:
         param.requires_grad = True
+    if optimizer is not None:
+        optimizer.param_groups[0]["params"].extend(params)
 
 
 def count_parameters(model: nn.Module):

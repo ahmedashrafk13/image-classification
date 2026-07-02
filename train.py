@@ -89,8 +89,9 @@ def run_experiment_1(device, h5_path, epochs, batch_size, num_workers):
         patience=8,
     )
 
-    save_path = os.path.join(CHECKPOINTS_DIR, "exp1_best.pth")
-    history = trainer.fit(train_loader, val_loader, epochs=epochs, save_path=save_path)
+    save_path   = os.path.join(CHECKPOINTS_DIR, "exp1_best.pth")
+    resume_path = os.path.join(CHECKPOINTS_DIR, "exp1_resume.pth")
+    history = trainer.fit(train_loader, val_loader, epochs=epochs, save_path=save_path, resume_path=resume_path)
 
     # Load best checkpoint for evaluation
     if os.path.exists(save_path):
@@ -167,8 +168,9 @@ def run_experiment_2(device, h5_path, epochs, batch_size, num_workers):
         patience=10,
     )
 
-    save_path = os.path.join(CHECKPOINTS_DIR, "exp2_best.pth")
-    history = trainer.fit(train_loader, val_loader, epochs=epochs, save_path=save_path)
+    save_path   = os.path.join(CHECKPOINTS_DIR, "exp2_best.pth")
+    resume_path = os.path.join(CHECKPOINTS_DIR, "exp2_resume.pth")
+    history = trainer.fit(train_loader, val_loader, epochs=epochs, save_path=save_path, resume_path=resume_path)
 
     if os.path.exists(save_path):
         ckpt = torch.load(save_path, map_location=device, weights_only=False)
@@ -262,12 +264,14 @@ def run_experiment_3(device, h5_path, epochs, batch_size, num_workers):
         patience=12,
     )
 
-    save_path = os.path.join(CHECKPOINTS_DIR, "exp3_best.pth")
+    save_path   = os.path.join(CHECKPOINTS_DIR, "exp3_best.pth")
+    resume_path = os.path.join(CHECKPOINTS_DIR, "exp3_resume.pth")
     history = trainer.fit(
         train_loader, val_loader,
         epochs=epochs,
         save_path=save_path,
         progressive_unfreeze=prog_unfreeze,
+        resume_path=resume_path,
     )
 
     if os.path.exists(save_path):
