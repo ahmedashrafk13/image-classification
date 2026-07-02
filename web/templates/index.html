@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GalaxyNet — Morphology Classifier</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-brand">
+      <svg class="header-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="16" cy="16" r="4" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="16" cy="16" r="1.5" fill="currentColor"/>
+        <ellipse cx="16" cy="16" rx="13" ry="5" stroke="currentColor" stroke-width="1" opacity="0.35" stroke-dasharray="3 2"/>
+        <ellipse cx="16" cy="16" rx="9" ry="9" stroke="currentColor" stroke-width="0.75" opacity="0.2"/>
+        <circle cx="5"  cy="8"  r="0.8" fill="currentColor" opacity="0.5"/>
+        <circle cx="26" cy="6"  r="0.6" fill="currentColor" opacity="0.4"/>
+        <circle cx="28" cy="22" r="0.8" fill="currentColor" opacity="0.5"/>
+        <circle cx="4"  cy="24" r="0.6" fill="currentColor" opacity="0.3"/>
+        <circle cx="14" cy="3"  r="0.5" fill="currentColor" opacity="0.3"/>
+      </svg>
+      <div>
+        <span class="wordmark">GalaxyNet</span>
+        <span class="brand-sub">ResNet-18 · Galaxy10 DECals · 10 Classes</span>
+      </div>
+    </div>
+    <div class="model-badge" id="model-badge">
+      <span class="status-dot" id="status-dot" data-state="loading"></span>
+      <span class="status-label" id="status-label">Connecting…</span>
+    </div>
+  </header>
+
+  <!-- ── Workspace ──────────────────────────────────────────────────────── -->
+  <main class="workspace">
+
+    <!-- Input Panel -->
+    <section class="panel" id="upload-panel" aria-label="Image input">
+      <div class="panel-eyebrow">01 — INPUT</div>
+
+      <div class="drop-zone" id="drop-zone" role="button" tabindex="0"
+           aria-label="Drop zone for galaxy images">
+
+        <!-- Idle state -->
+        <div class="dz-idle" id="dz-idle">
+          <svg class="dz-galaxy" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+            <circle cx="40" cy="40" r="38" stroke="currentColor" stroke-width="0.5" opacity="0.15"/>
+            <ellipse cx="40" cy="40" rx="36" ry="12" stroke="currentColor" stroke-width="0.75" opacity="0.2" stroke-dasharray="4 3"/>
+            <path d="M40 28 Q52 32 52 40 Q52 52 40 52 Q28 48 28 40 Q28 28 40 28"
+                  stroke="currentColor" stroke-width="1" fill="none" opacity="0.4"/>
+            <circle cx="40" cy="40" r="5" stroke="currentColor" stroke-width="1.5" opacity="0.7"/>
+            <circle cx="40" cy="40" r="1.5" fill="currentColor" opacity="0.9"/>
+            <circle cx="15" cy="18" r="1"   fill="currentColor" opacity="0.35"/>
+            <circle cx="62" cy="14" r="0.8" fill="currentColor" opacity="0.25"/>
+            <circle cx="66" cy="58" r="1"   fill="currentColor" opacity="0.3"/>
+            <circle cx="12" cy="60" r="0.7" fill="currentColor" opacity="0.2"/>
+            <circle cx="55" cy="68" r="0.8" fill="currentColor" opacity="0.25"/>
+          </svg>
+          <p class="dz-title">Drop a galaxy image here</p>
+          <p class="dz-sub">or <label class="dz-browse" for="file-input">browse files</label></p>
+          <p class="dz-formats">PNG &middot; JPG &middot; WEBP</p>
+        </div>
+
+        <!-- Preview state -->
+        <div class="dz-preview" id="dz-preview" hidden>
+          <div class="preview-frame">
+            <img id="preview-img" alt="Selected image preview">
+          </div>
+          <div class="preview-meta">
+            <span class="preview-filename" id="preview-filename"></span>
+            <span class="preview-dims" id="preview-dims"></span>
+          </div>
+        </div>
+
+      </div>
+
+      <input type="file" id="file-input" accept="image/*" aria-label="Select image file">
+
+      <div class="panel-actions">
+        <button class="btn-ghost" id="clear-btn" disabled>Clear</button>
+        <button class="btn-classify" id="classify-btn" disabled>
+          Classify
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+               stroke-linecap="round" aria-hidden="true">
+            <path d="M3 8h10M9 4l4 4-4 4"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Results Panel -->
+    <section class="panel" id="results-panel" aria-label="Classification results">
+      <div class="panel-eyebrow">02 — CLASSIFICATION</div>
+
+      <div class="results-body">
+
+        <!-- Empty -->
+        <div class="state-empty" id="state-empty" aria-live="polite">
+          <div class="empty-reticle" aria-hidden="true">
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+          </div>
+          <p class="empty-label">Awaiting input</p>
+          <p class="empty-sub">Upload a galaxy image to run morphology classification</p>
+        </div>
+
+        <!-- Loading -->
+        <div class="state-loading" id="state-loading" hidden aria-live="polite" aria-label="Classifying">
+          <div class="scan-container" aria-hidden="true">
+            <div class="scan-bars">
+              <div style="height:40%"></div>
+              <div style="height:75%"></div>
+              <div style="height:55%"></div>
+              <div style="height:90%"></div>
+              <div style="height:45%"></div>
+              <div style="height:65%"></div>
+              <div style="height:30%"></div>
+            </div>
+            <div class="scan-line"></div>
+          </div>
+          <p class="loading-label">Analyzing morphology<span class="dot-pulse">…</span></p>
+        </div>
+
+        <!-- Results -->
+        <div class="state-results" id="state-results" hidden>
+
+          <div class="primary-result">
+            <div class="result-eyebrow">PREDICTED CLASS</div>
+            <div class="result-class-name" id="result-name">—</div>
+            <div class="result-confidence" id="result-confidence">—</div>
+            <p class="result-desc" id="result-desc"></p>
+          </div>
+
+          <div class="spectrum-section">
+            <div class="spectrum-header">
+              <span class="spectrum-label">PROBABILITY SPECTRUM</span>
+              <span class="spectrum-note">all 10 classes · one-vs-rest</span>
+            </div>
+            <div class="spectrum" id="spectrum" role="list" aria-label="Class probabilities"></div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── Morphology Atlas ───────────────────────────────────────────────── -->
+  <section class="atlas" aria-label="Galaxy morphology reference">
+    <div class="atlas-header">
+      <span class="atlas-title">MORPHOLOGY ATLAS</span>
+      <span class="atlas-count">10 classification types</span>
+    </div>
+    <div class="atlas-grid" id="atlas-grid" role="list">
+      <!-- Populated by app.js -->
+    </div>
+  </section>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
