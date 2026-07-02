@@ -11,8 +11,8 @@ from tqdm import tqdm
 
 DATA_DIR = "data"
 FILENAME = "Galaxy10_DECals.h5"
-# Zenodo record 5214688
-GALAXY10_URL = "https://zenodo.org/record/5214688/files/Galaxy10_DECals.h5?download=1"
+# Zenodo record 10845026
+GALAXY10_URL = "https://zenodo.org/records/10845026/files/Galaxy10_DECals.h5?download=1"
 
 CLASS_NAMES = [
     "Disturbed",
