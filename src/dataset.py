@@ -7,6 +7,7 @@ HDF5 layout:
 """
 
 import os
+import platform
 import numpy as np
 import h5py
 from PIL import Image
@@ -93,47 +94,22 @@ def get_transforms(mode: str, img_size: int = 224, augmentation: str = "basic"):
 
 
 class Galaxy10Dataset(Dataset):
-    """Loads images lazily from the HDF5 file."""
+    """Wraps an in-memory image/label array subset (see build_dataloaders)."""
 
-    def __init__(self, h5_path: str, indices: np.ndarray, transform=None):
-        self.h5_path = h5_path
-        self.indices = indices
+    def __init__(self, images: np.ndarray, labels: np.ndarray, transform=None):
+        self.images = images
+        self.labels = labels
         self.transform = transform
-        self._h5 = None  # opened per-worker in __getitem__
-
-    # HDF5 handles are not picklable, so we open them on first access in each worker
-    def _open(self):
-        if self._h5 is None:
-            self._h5 = h5py.File(self.h5_path, "r")
 
     def __len__(self):
-        return len(self.indices)
+        return len(self.images)
 
     def __getitem__(self, idx):
-        self._open()
-        real_idx = int(self.indices[idx])
-        img_array = self._h5["images"][real_idx]  # (256, 256, 3) uint8
-        label = int(self._h5["ans"][real_idx])
-        img = Image.fromarray(img_array, mode="RGB")
+        img = Image.fromarray(self.images[idx], mode="RGB")
+        label = int(self.labels[idx])
         if self.transform:
             img = self.transform(img)
         return img, label
-
-    def __del__(self):
-        if self._h5 is not None:
-            try:
-                self._h5.close()
-            except Exception:
-                pass
-
-
-def get_class_counts(h5_path: str, indices: np.ndarray) -> np.ndarray:
-    counts = np.zeros(NUM_CLASSES, dtype=np.int64)
-    with h5py.File(h5_path, "r") as f:
-        labels = f["ans"][np.sort(indices)]
-    for lbl in labels:
-        counts[int(lbl)] += 1
-    return counts
 
 
 def build_dataloaders(
@@ -150,12 +126,31 @@ def build_dataloaders(
     """
     Returns (train_loader, val_loader, test_loader, class_counts).
     Stratified splits guarantee each morphology class appears in every split.
+
+    The source HDF5 file is chunked as (555, 16, 16, 1) with gzip compression
+    — chunks span many images but only a 16x16 pixel tile, so reconstructing
+    one full image touches ~768 scattered compressed chunks. Any non-contiguous
+    read (a stratified split, a shuffled epoch) pays that cost per image and is
+    30-150x slower than a contiguous read, which reuses chunks across images.
+    We read the whole array once, contiguously (fast), then do every split and
+    epoch shuffle in plain RAM — no HDF5 access after this point.
     """
+    if platform.system() == "Windows" and num_workers > 0:
+        # Windows multiprocessing has no fork(): worker processes are spawned
+        # and the dataset (including our in-memory image array, ~2-3GB) gets
+        # pickled through a pipe to reach them, which hits a Windows pipe-size
+        # limit (~2GB) and crashes with OSError: [Errno 22] Invalid argument.
+        # Linux/Colab uses fork by default — workers share memory via
+        # copy-on-write with no pickling involved, so this is Windows-only.
+        print(f"  Note: forcing num_workers=0 on Windows (was {num_workers}) — "
+              f"spawning workers would crash trying to pickle the in-memory dataset.")
+        num_workers = 0
+
     with h5py.File(h5_path, "r") as f:
-        n_total = f["images"].shape[0]
+        all_images = f["images"][:]
         all_labels = f["ans"][:]
 
-    all_indices = np.arange(n_total)
+    all_indices = np.arange(len(all_labels))
 
     # Stratified train / (val+test) split
     train_idx, tmp_idx = train_test_split(
@@ -177,17 +172,17 @@ def build_dataloaders(
     train_tf = get_transforms("train", img_size, augmentation)
     val_tf   = get_transforms("val",   img_size, augmentation)
 
-    train_ds = Galaxy10Dataset(h5_path, train_idx, transform=train_tf)
-    val_ds   = Galaxy10Dataset(h5_path, val_idx,   transform=val_tf)
-    test_ds  = Galaxy10Dataset(h5_path, test_idx,  transform=val_tf)
+    train_ds = Galaxy10Dataset(all_images[train_idx], all_labels[train_idx], transform=train_tf)
+    val_ds   = Galaxy10Dataset(all_images[val_idx],   all_labels[val_idx],   transform=val_tf)
+    test_ds  = Galaxy10Dataset(all_images[test_idx],  all_labels[test_idx],  transform=val_tf)
+    del all_images  # the three slices above are independent copies; drop the original
 
     # Weighted sampler to handle class imbalance in training
     sampler = None
     if oversample:
-        class_counts = get_class_counts(h5_path, train_idx)
+        class_counts = np.bincount(train_ds.labels, minlength=NUM_CLASSES)
         class_weights = 1.0 / np.maximum(class_counts, 1)
-        train_labels = all_labels[train_idx]
-        sample_weights = class_weights[train_labels]
+        sample_weights = class_weights[train_ds.labels]
         sampler = WeightedRandomSampler(
             weights=sample_weights.tolist(),
             num_samples=len(train_ds),
@@ -220,5 +215,5 @@ def build_dataloaders(
         persistent_workers=(num_workers > 0),
     )
 
-    class_counts = get_class_counts(h5_path, train_idx)
+    class_counts = np.bincount(train_ds.labels, minlength=NUM_CLASSES)
     return train_loader, val_loader, test_loader, class_counts
