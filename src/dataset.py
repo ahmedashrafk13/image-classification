@@ -85,9 +85,11 @@ def get_transforms(mode: str, img_size: int = 224, augmentation: str = "basic"):
             transforms.RandomRotation(180),
             transforms.RandAugment(num_ops=2, magnitude=9),
             transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4, hue=0.15),
-            transforms.RandomErasing(p=0.2, scale=(0.02, 0.15)),
             transforms.ToTensor(),
             normalize,
+            # RandomErasing operates on tensors, so it must come after ToTensor —
+            # placing it earlier hands it a PIL image and crashes on img.shape.
+            transforms.RandomErasing(p=0.2, scale=(0.02, 0.15)),
         ])
 
     raise ValueError(f"Unknown augmentation: {augmentation}")
