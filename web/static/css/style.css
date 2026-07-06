@@ -717,6 +717,245 @@ body {
   overflow: hidden;
 }
 
+/* ── Model Performance ───────────────────────────────────────────────── */
+.performance {
+  position: relative;
+  z-index: 1;
+  padding: var(--s5) var(--s6);
+  max-width: 1200px;
+  margin: 0 auto;
+  border-top: 1px solid var(--border);
+}
+
+.perf-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--s4);
+}
+.perf-title {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+.perf-sub {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  opacity: 0.6;
+}
+
+/* Experiment comparison cards */
+.perf-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s3);
+  margin-bottom: var(--s5);
+}
+@media (min-width: 720px) { .perf-cards { grid-template-columns: repeat(3, 1fr); } }
+
+.perf-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-fast);
+}
+.perf-card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+.perf-card.is-best {
+  border-color: var(--signal);
+  background: rgba(74, 158, 255, 0.05);
+  box-shadow: 0 0 0 1px rgba(74, 158, 255, 0.15);
+}
+
+.perf-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.perf-card-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.perf-card-subtitle {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-dim);
+  letter-spacing: 0.03em;
+  margin-top: 2px;
+}
+.perf-best-tag {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--signal-hi);
+  background: rgba(74, 158, 255, 0.12);
+  border: 1px solid var(--border-hi);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.perf-metrics {
+  display: flex;
+  gap: var(--s4);
+}
+.perf-metric { display: flex; flex-direction: column; gap: 1px; }
+.perf-metric-val {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--signal);
+  line-height: 1;
+}
+.perf-card:not(.is-best) .perf-metric-val { color: var(--text); }
+.perf-metric-label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+
+.perf-trainable {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-mid);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+.perf-trainable b { color: var(--text); font-weight: 600; }
+
+/* Plot viewer */
+.perf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.perf-tab {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-mid);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: var(--s1) var(--s3);
+  cursor: pointer;
+  transition: border-color var(--t-fast), color var(--t-fast), background var(--t-fast);
+}
+.perf-tab:hover { border-color: var(--border-hi); color: var(--text); }
+.perf-tab.active {
+  border-color: var(--signal);
+  color: var(--signal-hi);
+  background: rgba(74, 158, 255, 0.08);
+}
+
+.perf-gallery {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s4);
+}
+@media (min-width: 720px) { .perf-gallery { grid-template-columns: repeat(3, 1fr); } }
+
+.perf-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: var(--s3);
+  cursor: zoom-in;
+  transition: border-color var(--t-fast), transform var(--t-fast);
+}
+.perf-figure:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+.perf-figure img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--r1);
+  background: #fff;
+  display: block;
+}
+.perf-figure-cap {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--text-mid);
+  text-align: center;
+}
+.perf-figure-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  border: 1px dashed var(--border);
+  border-radius: var(--r1);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-align: center;
+  padding: var(--s3);
+}
+
+/* Lightbox */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  padding: var(--s6);
+  background: rgba(3, 11, 24, 0.92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: lb-in var(--t-med);
+}
+@keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
+.lightbox-img {
+  max-width: min(1000px, 92vw);
+  max-height: 80vh;
+  border-radius: var(--r2);
+  background: #fff;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+.lightbox-caption {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-mid);
+  letter-spacing: 0.04em;
+}
+.lightbox-close {
+  position: absolute;
+  top: var(--s5);
+  right: var(--s6);
+  width: 40px;
+  height: 40px;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--text-mid);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: border-color var(--t-fast), color var(--t-fast);
+}
+.lightbox-close:hover { border-color: var(--border-hi); color: var(--text); }
+
 /* ── Reduced motion ──────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

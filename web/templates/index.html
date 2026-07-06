@@ -151,6 +151,34 @@
 
   </main>
 
+  <!-- ── Model Performance ──────────────────────────────────────────────── -->
+  <section class="performance" aria-label="Model performance and training results">
+    <div class="perf-header">
+      <span class="perf-title">MODEL PERFORMANCE</span>
+      <span class="perf-sub">three experiments · Galaxy10 DECals test set</span>
+    </div>
+
+    <!-- Experiment comparison cards -->
+    <div class="perf-cards" id="perf-cards" role="list">
+      <!-- Populated by app.js -->
+    </div>
+
+    <!-- Plot viewer -->
+    <div class="perf-viewer" id="perf-viewer" hidden>
+      <div class="perf-tabs" id="perf-tabs" role="tablist" aria-label="Experiment selector"></div>
+      <div class="perf-gallery" id="perf-gallery">
+        <!-- Populated by app.js -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Lightbox overlay for enlarged plots -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Enlarged plot">
+    <button class="lightbox-close" id="lightbox-close" aria-label="Close">&times;</button>
+    <img class="lightbox-img" id="lightbox-img" alt="">
+    <div class="lightbox-caption" id="lightbox-caption"></div>
+  </div>
+
   <!-- ── Morphology Atlas ───────────────────────────────────────────────── -->
   <section class="atlas" aria-label="Galaxy morphology reference">
     <div class="atlas-header">

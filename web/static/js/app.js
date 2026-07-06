@@ -78,6 +78,14 @@ const els = {
   resultDesc:   document.getElementById('result-desc'),
   spectrum:     document.getElementById('spectrum'),
   atlasGrid:    document.getElementById('atlas-grid'),
+  perfCards:    document.getElementById('perf-cards'),
+  perfViewer:   document.getElementById('perf-viewer'),
+  perfTabs:     document.getElementById('perf-tabs'),
+  perfGallery:  document.getElementById('perf-gallery'),
+  lightbox:     document.getElementById('lightbox'),
+  lightboxImg:  document.getElementById('lightbox-img'),
+  lightboxCap:  document.getElementById('lightbox-caption'),
+  lightboxClose:document.getElementById('lightbox-close'),
 };
 
 
@@ -135,6 +143,128 @@ function renderAtlas(classList, highlightId) {
     els.atlasGrid.appendChild(card);
   }
 }
+
+
+// ── Model Performance ─────────────────────────────────────────────────
+
+const PLOT_KINDS = [
+  { key: 'curves',    label: 'Training Curves' },
+  { key: 'confusion', label: 'Confusion Matrix' },
+  { key: 'auc',       label: 'Per-Class AUC' },
+];
+
+let experiments = [];
+
+async function fetchExperiments() {
+  try {
+    const r = await fetch('/api/experiments');
+    experiments = await r.json();
+    if (!experiments.length) return;
+    renderPerfCards(experiments);
+
+    els.perfViewer.hidden = false;
+    renderPerfTabs(experiments);
+    // Default to the best experiment (or the first)
+    const best = experiments.find(e => e.best) || experiments[0];
+    selectExperiment(best.id);
+  } catch {
+    // Performance section stays hidden; not critical
+  }
+}
+
+function renderPerfCards(exps) {
+  els.perfCards.innerHTML = '';
+  for (const e of exps) {
+    const card = document.createElement('div');
+    card.className = 'perf-card' + (e.best ? ' is-best' : '');
+    card.setAttribute('role', 'listitem');
+    card.innerHTML = `
+      <div class="perf-card-top">
+        <div>
+          <div class="perf-card-name">${e.name}</div>
+          <div class="perf-card-subtitle">${e.subtitle}</div>
+        </div>
+        ${e.best ? '<span class="perf-best-tag">BEST</span>' : ''}
+      </div>
+      <div class="perf-metrics">
+        <div class="perf-metric">
+          <span class="perf-metric-val">${e.test_acc.toFixed(1)}%</span>
+          <span class="perf-metric-label">Test Acc</span>
+        </div>
+        <div class="perf-metric">
+          <span class="perf-metric-val">${e.macro_auc.toFixed(3)}</span>
+          <span class="perf-metric-label">Macro AUC</span>
+        </div>
+      </div>
+      <div class="perf-trainable">Trainable params: <b>${e.trainable}</b></div>
+    `;
+    // Clicking a card jumps the gallery to that experiment
+    card.addEventListener('click', () => selectExperiment(e.id));
+    els.perfCards.appendChild(card);
+  }
+}
+
+function renderPerfTabs(exps) {
+  els.perfTabs.innerHTML = '';
+  for (const e of exps) {
+    const tab = document.createElement('button');
+    tab.className = 'perf-tab';
+    tab.dataset.exp = e.id;
+    tab.setAttribute('role', 'tab');
+    tab.textContent = e.name;
+    tab.addEventListener('click', () => selectExperiment(e.id));
+    els.perfTabs.appendChild(tab);
+  }
+}
+
+function selectExperiment(expId) {
+  const exp = experiments.find(e => e.id === expId);
+  if (!exp) return;
+
+  els.perfTabs.querySelectorAll('.perf-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.exp === expId);
+    t.setAttribute('aria-selected', t.dataset.exp === expId);
+  });
+
+  els.perfGallery.innerHTML = '';
+  for (const kind of PLOT_KINDS) {
+    const src = exp.plots[kind.key];
+    if (src) {
+      const fig = document.createElement('figure');
+      fig.className = 'perf-figure';
+      fig.innerHTML = `
+        <img src="${src}" alt="${exp.name} — ${kind.label}" loading="lazy">
+        <figcaption class="perf-figure-cap">${kind.label}</figcaption>
+      `;
+      fig.addEventListener('click', () => openLightbox(src, `${exp.name} — ${kind.label}`));
+      els.perfGallery.appendChild(fig);
+    } else {
+      const missing = document.createElement('div');
+      missing.className = 'perf-figure-missing';
+      missing.textContent = `${kind.label} — not available`;
+      els.perfGallery.appendChild(missing);
+    }
+  }
+}
+
+// Lightbox
+function openLightbox(src, caption) {
+  els.lightboxImg.src = src;
+  els.lightboxImg.alt = caption;
+  els.lightboxCap.textContent = caption;
+  els.lightbox.hidden = false;
+}
+function closeLightbox() {
+  els.lightbox.hidden = true;
+  els.lightboxImg.src = '';
+}
+els.lightboxClose.addEventListener('click', closeLightbox);
+els.lightbox.addEventListener('click', (e) => {
+  if (e.target === els.lightbox) closeLightbox();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.lightbox.hidden) closeLightbox();
+});
 
 
 // ── File Handling ─────────────────────────────────────────────────────
@@ -340,3 +470,4 @@ function emissionStyle(prob) {
 
 fetchStatus();
 fetchClasses();
+fetchExperiments();

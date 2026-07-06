@@ -14,7 +14,7 @@ import io
 import os
 
 import torch
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory, abort
 from PIL import Image
 
 from src.dataset import CLASS_NAMES, NUM_CLASSES, get_transforms
@@ -27,6 +27,7 @@ app = Flask(
 )
 
 CHECKPOINTS_DIR = os.path.join("results", "checkpoints")
+PLOTS_DIR       = os.path.join("results", "plots")
 # Candidate checkpoints, in preference order for tie-breaking only. The actual
 # selection picks whichever of these exists with the highest recorded val_acc —
 # so the best model is always served regardless of which experiment produced it.
@@ -37,6 +38,54 @@ EXP_LABELS = {
     "exp2": "Exp 2 — Adv Augmentation",
     "exp3": "Exp 3 — Progressive",
 }
+
+# Final test-set results for each experiment (from the training run). These
+# drive the "Model Performance" section of the UI; the plot files live in
+# results/plots/ and are served via /plots/<file>.
+EXPERIMENTS = [
+    {
+        "id": "exp1",
+        "name": "Baseline",
+        "subtitle": "Head-only · basic aug · StepLR",
+        "test_acc": 45.10,
+        "macro_auc": 0.873,
+        "trainable": "1.2%",
+        "best": False,
+        "plots": {
+            "curves":    "exp1_baseline_curves.png",
+            "confusion": "exp1_baseline_confusion.png",
+            "auc":       "exp1_baseline_auc.png",
+        },
+    },
+    {
+        "id": "exp2",
+        "name": "Advanced Augmentation",
+        "subtitle": "Fine-tune · heavy aug · CosineAnnealingLR",
+        "test_acc": 76.38,
+        "macro_auc": 0.966,
+        "trainable": "94.0%",
+        "best": True,
+        "plots": {
+            "curves":    "exp2_adv_aug_curves.png",
+            "confusion": "exp2_adv_aug_confusion.png",
+            "auc":       "exp2_adv_aug_auc.png",
+        },
+    },
+    {
+        "id": "exp3",
+        "name": "Progressive Unfreezing",
+        "subtitle": "OneCycleLR · Mixup · RandAugment",
+        "test_acc": 73.68,
+        "macro_auc": 0.958,
+        "trainable": "up to 100%",
+        "best": False,
+        "plots": {
+            "curves":    "exp3_progressive_curves.png",
+            "confusion": "exp3_progressive_confusion.png",
+            "auc":       "exp3_progressive_auc.png",
+        },
+    },
+]
 
 CLASS_DESCRIPTIONS = [
     "Irregular structure showing signs of gravitational disturbance or tidal interaction.",
@@ -115,6 +164,28 @@ def index():
 @app.get("/api/status")
 def api_status():
     return jsonify(_model_info)
+
+
+@app.get("/plots/<path:filename>")
+def serve_plot(filename):
+    """Serve generated result plots from results/plots/."""
+    if not os.path.exists(os.path.join(PLOTS_DIR, filename)):
+        abort(404)
+    return send_from_directory(PLOTS_DIR, filename)
+
+
+@app.get("/api/experiments")
+def api_experiments():
+    """Experiment metrics + the subset of result plots that actually exist."""
+    out = []
+    for exp in EXPERIMENTS:
+        available = {
+            kind: f"/plots/{fname}"
+            for kind, fname in exp["plots"].items()
+            if os.path.exists(os.path.join(PLOTS_DIR, fname))
+        }
+        out.append({**exp, "plots": available})
+    return jsonify(out)
 
 
 @app.get("/api/classes")
