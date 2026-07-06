@@ -58,6 +58,11 @@
 /* ── Reset ───────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* The `hidden` attribute must beat any explicit `display` rule below
+   (e.g. .lightbox { display: flex }), otherwise hidden panels/overlays
+   render on load. JS toggles visibility via the `hidden` property. */
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {
