@@ -27,7 +27,16 @@ app = Flask(
 )
 
 CHECKPOINTS_DIR = os.path.join("results", "checkpoints")
-CHECKPOINT_PRIORITY = ["exp3_best.pth", "exp2_best.pth", "exp1_best.pth"]
+# Candidate checkpoints, in preference order for tie-breaking only. The actual
+# selection picks whichever of these exists with the highest recorded val_acc —
+# so the best model is always served regardless of which experiment produced it.
+CHECKPOINT_CANDIDATES = ["exp1_best.pth", "exp2_best.pth", "exp3_best.pth"]
+
+EXP_LABELS = {
+    "exp1": "Exp 1 — Baseline",
+    "exp2": "Exp 2 — Adv Augmentation",
+    "exp3": "Exp 3 — Progressive",
+}
 
 CLASS_DESCRIPTIONS = [
     "Irregular structure showing signs of gravitational disturbance or tidal interaction.",
@@ -53,31 +62,38 @@ def try_load_model() -> bool:
     _device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     os.makedirs(CHECKPOINTS_DIR, exist_ok=True)
 
-    for name in CHECKPOINT_PRIORITY:
+    # Load every available candidate's metadata and rank by recorded val_acc,
+    # so the strongest model wins even when it isn't the highest-numbered
+    # experiment (e.g. Exp 2 outperforming Exp 3).
+    found = []
+    for name in CHECKPOINT_CANDIDATES:
         path = os.path.join(CHECKPOINTS_DIR, name)
         if not os.path.exists(path):
             continue
         try:
+            ckpt = torch.load(path, map_location="cpu", weights_only=False)
+            found.append((name, path, ckpt))
+        except Exception as exc:
+            print(f"[GalaxyNet] Failed to read {path}: {exc}")
+
+    # Highest val_acc first; CHECKPOINT_CANDIDATES order breaks exact ties.
+    found.sort(key=lambda item: float(item[2].get("val_acc", 0)), reverse=True)
+
+    for name, path, ckpt in found:
+        try:
             m = build_model(num_classes=NUM_CLASSES, freeze_mode="full")
-            ckpt = torch.load(path, map_location=_device, weights_only=False)
             m.load_state_dict(ckpt["model_state"])
             m.to(_device).eval()
             _model = m
-            exp_label = (
-                name.replace("_best.pth", "")
-                    .replace("exp1", "Exp 1 — Baseline")
-                    .replace("exp2", "Exp 2 — Adv Augmentation")
-                    .replace("exp3", "Exp 3 — Progressive")
-            )
             _model_info = {
                 "loaded": True,
                 "checkpoint": name,
-                "experiment": exp_label,
+                "experiment": EXP_LABELS.get(name.replace("_best.pth", ""), name),
                 "val_acc": round(float(ckpt.get("val_acc", 0)) * 100, 2),
                 "epoch": ckpt.get("epoch"),
                 "device": str(_device),
             }
-            print(f"[GalaxyNet] Model loaded: {path}")
+            print(f"[GalaxyNet] Model loaded: {path} (val acc {_model_info['val_acc']}%)")
             return True
         except Exception as exc:
             print(f"[GalaxyNet] Failed to load {path}: {exc}")
