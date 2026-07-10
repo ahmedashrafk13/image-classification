@@ -114,6 +114,54 @@ class Galaxy10Dataset(Dataset):
         return img, label
 
 
+def split_indices(
+    labels: np.ndarray,
+    val_split: float = 0.15,
+    test_split: float = 0.10,
+    seed: int = 42,
+):
+    """
+    Returns (train_idx, val_idx, test_idx) — the canonical stratified split
+    used by both training and every post-hoc analysis, so all scripts agree
+    on exactly which images are held out.
+    """
+    all_indices = np.arange(len(labels))
+
+    # Stratified train / (val+test) split
+    train_idx, tmp_idx = train_test_split(
+        all_indices,
+        test_size=(val_split + test_split),
+        stratify=labels,
+        random_state=seed,
+    )
+    # Stratified val / test split from the held-out portion
+    tmp_labels = labels[tmp_idx]
+    rel_test = test_split / (val_split + test_split)
+    val_idx, test_idx = train_test_split(
+        tmp_idx,
+        test_size=rel_test,
+        stratify=tmp_labels,
+        random_state=seed,
+    )
+    return train_idx, val_idx, test_idx
+
+
+def load_arrays(h5_path: str):
+    """
+    Reads the full image/label arrays contiguously into RAM.
+
+    The source HDF5 file is chunked as (555, 16, 16, 1) with gzip compression
+    — chunks span many images but only a 16x16 pixel tile, so reconstructing
+    one full image touches ~768 scattered compressed chunks. Any non-contiguous
+    read (a stratified split, a shuffled epoch) pays that cost per image and is
+    30-150x slower than a contiguous read, which reuses chunks across images.
+    We read the whole array once, contiguously (fast), then do every split and
+    epoch shuffle in plain RAM — no HDF5 access after this point.
+    """
+    with h5py.File(h5_path, "r") as f:
+        return f["images"][:], f["ans"][:]
+
+
 def build_dataloaders(
     h5_path: str,
     augmentation: str = "basic",
@@ -128,14 +176,6 @@ def build_dataloaders(
     """
     Returns (train_loader, val_loader, test_loader, class_counts).
     Stratified splits guarantee each morphology class appears in every split.
-
-    The source HDF5 file is chunked as (555, 16, 16, 1) with gzip compression
-    — chunks span many images but only a 16x16 pixel tile, so reconstructing
-    one full image touches ~768 scattered compressed chunks. Any non-contiguous
-    read (a stratified split, a shuffled epoch) pays that cost per image and is
-    30-150x slower than a contiguous read, which reuses chunks across images.
-    We read the whole array once, contiguously (fast), then do every split and
-    epoch shuffle in plain RAM — no HDF5 access after this point.
     """
     if platform.system() == "Windows" and num_workers > 0:
         # Windows multiprocessing has no fork(): worker processes are spawned
@@ -148,28 +188,8 @@ def build_dataloaders(
               f"spawning workers would crash trying to pickle the in-memory dataset.")
         num_workers = 0
 
-    with h5py.File(h5_path, "r") as f:
-        all_images = f["images"][:]
-        all_labels = f["ans"][:]
-
-    all_indices = np.arange(len(all_labels))
-
-    # Stratified train / (val+test) split
-    train_idx, tmp_idx = train_test_split(
-        all_indices,
-        test_size=(val_split + test_split),
-        stratify=all_labels,
-        random_state=seed,
-    )
-    # Stratified val / test split from the held-out portion
-    tmp_labels = all_labels[tmp_idx]
-    rel_test = test_split / (val_split + test_split)
-    val_idx, test_idx = train_test_split(
-        tmp_idx,
-        test_size=rel_test,
-        stratify=tmp_labels,
-        random_state=seed,
-    )
+    all_images, all_labels = load_arrays(h5_path)
+    train_idx, val_idx, test_idx = split_indices(all_labels, val_split, test_split, seed)
 
     train_tf = get_transforms("train", img_size, augmentation)
     val_tf   = get_transforms("val",   img_size, augmentation)

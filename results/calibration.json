@@ -1,0 +1,9 @@
+{
+  "temperature": 0.8756131529808044,
+  "fitted_on": "validation set",
+  "test_ece_raw": 0.0403,
+  "test_ece_calibrated": 0.0421,
+  "test_nll_raw": 0.6954,
+  "test_nll_calibrated": 0.6819,
+  "checkpoint": "exp2_best.pth"
+}

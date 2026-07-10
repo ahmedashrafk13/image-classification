@@ -1,13 +1,14 @@
 # 🌌 GalaxyNet — Galaxy Morphology Classification with ResNet-18
 
-Multi-class classification of galaxy morphology from telescope imagery, using **transfer learning** with a **ResNet-18** backbone in **PyTorch**. The project runs three progressively more sophisticated fine-tuning experiments on the **Galaxy10 DECals** dataset (17,736 images, 10 morphology classes) and ships an interactive web app for live inference.
+Multi-class classification of galaxy morphology from telescope imagery, using **transfer learning** with a **ResNet-18** backbone in **PyTorch**. The project runs three progressively more sophisticated fine-tuning experiments on the **Galaxy10 DECals** dataset (17,736 images, 10 morphology classes), then goes **beyond the accuracy number**: Grad-CAM explainability, a calibration audit with temperature scaling, and physics-justified test-time augmentation — all served through an interactive web app.
 
 <p align="left">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
   <img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white">
   <img alt="Flask" src="https://img.shields.io/badge/Flask-3.x-000000?logo=flask&logoColor=white">
-  <img alt="Best test accuracy" src="https://img.shields.io/badge/Test%20Accuracy-76.4%25-4a9eff">
-  <img alt="Macro AUC" src="https://img.shields.io/badge/Macro%20AUC-0.966-34d88a">
+  <img alt="Best test accuracy" src="https://img.shields.io/badge/Test%20Accuracy-79.7%25%20(TTA)-4a9eff">
+  <img alt="Macro AUC" src="https://img.shields.io/badge/Macro%20AUC-0.972-34d88a">
+  <img alt="Test ECE" src="https://img.shields.io/badge/Test%20ECE-0.040-b78bf7">
 </p>
 
 ---
@@ -18,6 +19,7 @@ Multi-class classification of galaxy morphology from telescope imagery, using **
 - [Dataset](#-dataset)
 - [Approach: Three Experiments](#-approach-three-experiments)
 - [Key Findings](#-key-findings)
+- [Beyond Accuracy: Explainability, Calibration & TTA](#-beyond-accuracy-explainability-calibration--tta)
 - [Engineering Highlights](#-engineering-highlights)
 - [Interactive Web App](#-interactive-web-app)
 - [Getting Started](#-getting-started)
@@ -39,8 +41,9 @@ All metrics are on a held-out **test set** (10% stratified split, never seen dur
 | **1 — Baseline** | Head-only · basic aug · StepLR | 45.1% | 0.873 | 1.2% |
 | **2 — Advanced Aug** ⭐ | Fine-tune · heavy aug · CosineAnnealingLR | **76.4%** | **0.966** | 94.0% |
 | **3 — Progressive** | OneCycleLR · Mixup · RandAugment | 73.7% | 0.958 | up to 100% |
+| **2 + dihedral TTA** 🚀 | Exp 2 averaged over 8 physically-equivalent views | **79.7%** | **0.972** | — (inference-only) |
 
-⭐ **Experiment 2 is the best model** and is the one served by the web app.
+⭐ **Experiment 2 is the best trained model**; 🚀 **dihedral test-time augmentation** adds another +3.3 points with zero retraining ([details below](#-beyond-accuracy-explainability-calibration--tta)). The web app serves Exp 2 with TTA and calibrated confidences.
 
 ### Best model — Experiment 2
 
@@ -101,6 +104,54 @@ This is a genuine, documented result: the fanciest method is only worth it if yo
 
 ---
 
+## 🔬 Beyond Accuracy: Explainability, Calibration & TTA
+
+A single accuracy number says nothing about *where* a model looks, *whether its confidence can be trusted*, or *whether cheap inference-time gains are left on the table*. [`analyze.py`](analyze.py) answers all three on the held-out test set:
+
+```bash
+python analyze.py   # calibration + TTA + Grad-CAM, writes plots to results/plots/
+```
+
+### 1. Test-time augmentation: +3.3 points for free 🚀
+
+Galaxy morphology has **no preferred orientation** — rotating or mirroring an image cannot change its class. That makes the 8 views of the dihedral group **D4** (rotations by 0°/90°/180°/270°, each optionally mirrored) physically equivalent, and 90° rotations/flips are *exact* on a raster grid — pure index permutations, zero resampling error. Averaging logits over all 8 views ([`src/tta.py`](src/tta.py)):
+
+| | Single view | 8-view dihedral TTA |
+|---|:---:|:---:|
+| Test accuracy | 76.4% | **79.7%** |
+| Macro AUC | 0.966 | **0.972** |
+
+![TTA comparison](results/plots/tta_comparison.png)
+
+This is the same symmetry argument that justified the aggressive rotation augmentation during *training* — applied at *inference*. No retraining, no extra parameters; the only cost is 8 forward passes instead of 1 — measured at 80 ms vs 10 ms per image on a GTX 1650, still far below interactive latency.
+
+### 2. Calibration: is "92% confident" actually 92% right?
+
+For a screening tool (e.g. flagging merger candidates for human review), the *confidence* matters as much as the argmax. Following Guo et al. (2017), a scalar temperature is fitted on the **validation** set and evaluated on the untouched **test** set:
+
+| Metric (test set) | Raw softmax | Temperature-scaled (T = 0.88) |
+|---|:---:|:---:|
+| ECE (15 bins) | 0.040 | 0.042 |
+| NLL | 0.695 | **0.682** |
+
+![Reliability diagram](results/plots/calibration.png)
+
+**The honest finding: the model is already well-calibrated out of the box** (ECE 4%), and the fitted temperature is *below* 1 — the model is slightly **under**confident, the opposite of the classic overconfident CNN. Both effects trace back to **label smoothing** during training, which is known to improve calibration while damping peak confidences. Temperature scaling therefore buys a small NLL gain and essentially unchanged ECE — worth measuring, not worth celebrating. The fitted temperature is persisted to `results/calibration.json`, and the web app applies it at inference.
+
+### 3. Grad-CAM: where the model looks
+
+Class-discriminative heatmaps ([`src/explain.py`](src/explain.py), implemented from scratch with forward/backward hooks on `layer4` — no third-party CAM library):
+
+![Grad-CAM correct predictions](results/plots/gradcam_correct.png)
+
+The attention is morphologically sensible: elongated along the disk for edge-on classes, centrally concentrated for smooth ellipticals, and spread across both cores for mergers.
+
+The most instructive view is the model's **most confident mistakes** — nearly all of them sit on the genuinely fuzzy boundaries flagged in the confusion matrix (Disturbed vs Merging, tight- vs loose-wound spirals):
+
+![Grad-CAM confident mistakes](results/plots/gradcam_errors.png)
+
+---
+
 ## 🛠 Engineering Highlights
 
 Beyond the modeling, several real engineering problems were found and fixed:
@@ -118,6 +169,7 @@ Beyond the modeling, several real engineering problems were found and fixed:
 A polished Flask + vanilla-JS web app ("precision astronomical instrument" theme) for live inference:
 
 - **Drag-and-drop** galaxy image upload with instant preview
+- **Best-recipe inference** — predictions are averaged over the 8 dihedral views (TTA) and temperature-calibrated, matching the strongest offline configuration
 - **Probability spectrum** across all 10 classes (emission-line visualization)
 - **Model Performance** section with interactive experiment comparison and click-to-zoom training plots
 - **Morphology Atlas** — reference cards for all 10 classes
@@ -162,7 +214,15 @@ python train.py --no-download      # skip download (data already present)
 
 Checkpoints are written to `results/checkpoints/` and plots to `results/plots/`.
 
-### 4. Launch the web app
+### 4. Analyze (calibration · TTA · Grad-CAM)
+
+```bash
+python analyze.py
+```
+
+Writes the reliability diagram, TTA comparison, and Grad-CAM galleries to `results/plots/`, plus the fitted temperature to `results/calibration.json` (picked up automatically by the web app).
+
+### 5. Launch the web app
 
 ```bash
 python app.py
@@ -211,20 +271,24 @@ Download and drop the `.pth` files into `results/checkpoints/`, then run `python
 ```
 image-classification/
 ├── train.py              # Entry point — runs the three experiments
+├── analyze.py            # Post-hoc analysis: calibration, TTA, Grad-CAM
 ├── download_data.py      # Fetches Galaxy10 DECals from Zenodo
-├── app.py                # Flask inference web server
+├── app.py                # Flask inference server (TTA + calibrated confidences)
 ├── requirements.txt
 ├── src/
-│   ├── dataset.py        # HDF5 loading, splits, augmentation, dataloaders
+│   ├── dataset.py        # HDF5 loading, canonical splits, augmentation
 │   ├── model.py          # ResNet-18 builder + fine-tuning strategies
 │   ├── trainer.py        # Training loop: AMP, Mixup, early stopping, resume
-│   └── evaluate.py       # Metrics: accuracy, per-class AUC, confusion matrix
+│   ├── evaluate.py       # Metrics: accuracy, per-class AUC, confusion matrix
+│   ├── explain.py        # Grad-CAM (from-scratch, hook-based)
+│   └── tta.py            # Dihedral-group test-time augmentation
 ├── web/
 │   ├── templates/index.html
 │   └── static/{css,js}/  # Frontend
 └── results/
     ├── checkpoints/      # Model weights (see Releases)
-    └── plots/            # Training curves, confusion matrices, AUC charts
+    ├── calibration.json  # Fitted temperature + test ECE/NLL (from analyze.py)
+    └── plots/            # Training curves, confusion, calibration, Grad-CAM
 ```
 
 ---

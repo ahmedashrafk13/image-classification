@@ -11,6 +11,7 @@ Routes:
 """
 
 import io
+import json
 import os
 
 import torch
@@ -19,6 +20,7 @@ from PIL import Image
 
 from src.dataset import CLASS_NAMES, NUM_CLASSES, get_transforms
 from src.model import build_model
+from src.tta import tta_logits
 
 app = Flask(
     __name__,
@@ -103,13 +105,26 @@ CLASS_DESCRIPTIONS = [
 _model = None
 _device = None
 _model_info: dict = {"loaded": False}
+# Temperature for calibrated confidences (analyze.py fits it on the validation
+# set and writes results/calibration.json). T=1.0 — plain softmax — until then.
+_temperature = 1.0
+
+
+def _load_temperature() -> float:
+    path = os.path.join("results", "calibration.json")
+    try:
+        with open(path) as f:
+            return float(json.load(f)["temperature"])
+    except (OSError, KeyError, ValueError):
+        return 1.0
 
 
 def try_load_model() -> bool:
-    global _model, _device, _model_info
+    global _model, _device, _model_info, _temperature
 
     _device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     os.makedirs(CHECKPOINTS_DIR, exist_ok=True)
+    _temperature = _load_temperature()
 
     # Load every available candidate's metadata and rank by recorded val_acc,
     # so the strongest model wins even when it isn't the highest-numbered
@@ -141,6 +156,9 @@ def try_load_model() -> bool:
                 "val_acc": round(float(ckpt.get("val_acc", 0)) * 100, 2),
                 "epoch": ckpt.get("epoch"),
                 "device": str(_device),
+                "tta": "8-view dihedral",
+                "calibrated": _temperature != 1.0,
+                "temperature": round(_temperature, 3),
             }
             print(f"[GalaxyNet] Model loaded: {path} (val acc {_model_info['val_acc']}%)")
             return True
@@ -220,9 +238,11 @@ def api_predict():
     transform = get_transforms("val", img_size=224)
     tensor = transform(img).unsqueeze(0).to(_device)
 
+    # Average logits over the 8 dihedral views (galaxies have no preferred
+    # orientation), then temperature-scale so confidences are calibrated.
     with torch.no_grad():
-        logits = _model(tensor)
-        probs = torch.softmax(logits, dim=1)[0].cpu().tolist()
+        logits = tta_logits(_model, tensor)
+        probs = torch.softmax(logits / _temperature, dim=1)[0].cpu().tolist()
 
     ranked = sorted(range(NUM_CLASSES), key=lambda i: probs[i], reverse=True)
 

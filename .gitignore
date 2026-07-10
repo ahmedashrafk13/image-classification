@@ -7,6 +7,11 @@ results/checkpoints/*.pth
 
 # ── Generated plots ────────────────────────────────────────
 results/plots/*.png
+# ...except the analysis plots embedded in the README
+!results/plots/calibration.png
+!results/plots/tta_comparison.png
+!results/plots/gradcam_correct.png
+!results/plots/gradcam_errors.png
 
 # ── Python ────────────────────────────────────────────────
 __pycache__/
