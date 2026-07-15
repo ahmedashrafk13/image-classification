@@ -321,3 +321,4 @@ image-classification/
 - **Dataset:** [Galaxy10 DECals](https://github.com/henrysky/Galaxy10) by Henry Leung & Jo Bovy, built on [Galaxy Zoo](https://www.zooniverse.org/projects/zookeeper/galaxy-zoo/) labels and [DESI Legacy Imaging Surveys](https://www.legacysurvey.org/) imaging.
 - **Backbone:** ResNet-18 (He et al., 2015), ImageNet-pretrained via torchvision.
 - **Progressive unfreezing:** Howard & Ruder, *Universal Language Model Fine-tuning* (2018).
+
