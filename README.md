@@ -1,4 +1,4 @@
-# 🌌 GalaxyNet — Galaxy Morphology Classification with ResNet-18
+# GalaxyNet — Galaxy Morphology Classification with ResNet-18
 
 Multi-class classification of galaxy morphology from telescope imagery, using **transfer learning** with a **ResNet-18** backbone in **PyTorch**. The project runs three progressively more sophisticated fine-tuning experiments on the **Galaxy10 DECals** dataset (17,736 images, 10 morphology classes), then goes **beyond the accuracy number**: Grad-CAM explainability, a calibration audit with temperature scaling, and physics-justified test-time augmentation — all served through an interactive web app.
 
@@ -13,7 +13,7 @@ Multi-class classification of galaxy morphology from telescope imagery, using **
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 - [Results](#-results)
 - [Dataset](#-dataset)
@@ -32,18 +32,18 @@ Multi-class classification of galaxy morphology from telescope imagery, using **
 
 ---
 
-## 📊 Results
+## Results
 
 All metrics are on a held-out **test set** (10% stratified split, never seen during training or validation).
 
 | Experiment | Strategy | Test Accuracy | Macro AUC | Trainable Params |
 |---|---|:---:|:---:|:---:|
 | **1 — Baseline** | Head-only · basic aug · StepLR | 45.1% | 0.873 | 1.2% |
-| **2 — Advanced Aug** ⭐ | Fine-tune · heavy aug · CosineAnnealingLR | **76.4%** | **0.966** | 94.0% |
+| **2 — Advanced Aug** | Fine-tune · heavy aug · CosineAnnealingLR | **76.4%** | **0.966** | 94.0% |
 | **3 — Progressive** | OneCycleLR · Mixup · RandAugment | 73.7% | 0.958 | up to 100% |
-| **2 + dihedral TTA** 🚀 | Exp 2 averaged over 8 physically-equivalent views | **79.7%** | **0.972** | — (inference-only) |
+| **2 + dihedral TTA** | Exp 2 averaged over 8 physically-equivalent views | **79.7%** | **0.972** | — (inference-only) |
 
-⭐ **Experiment 2 is the best trained model**; 🚀 **dihedral test-time augmentation** adds another +3.3 points with zero retraining ([details below](#-beyond-accuracy-explainability-calibration--tta)). The web app serves Exp 2 with TTA and calibrated confidences.
+**Experiment 2 is the best trained model**; **dihedral test-time augmentation** adds another +3.3 points with zero retraining ([details below](#-beyond-accuracy-explainability-calibration--tta)). The web app serves Exp 2 with TTA and calibrated confidences.
 
 ### Best model — Experiment 2
 
@@ -55,7 +55,7 @@ The model reaches **AUC > 0.98** on visually distinctive classes (Edge-on galaxi
 
 ---
 
-## 🔭 Dataset
+## Dataset
 
 **[Galaxy10 DECals](https://astronn.readthedocs.io/en/latest/galaxy10.html)** — 17,736 galaxy images at 256×256 RGB (g, r, z bands), labeled across 10 morphology classes by the [Galaxy Zoo](https://www.zooniverse.org/projects/zookeeper/galaxy-zoo/) citizen-science project. Imaging comes from the DESI Legacy Imaging Surveys.
 
@@ -71,7 +71,7 @@ python download_data.py
 
 ---
 
-## 🧪 Approach: Three Experiments
+## Approach: Three Experiments
 
 Each experiment isolates a specific transfer-learning technique so its contribution is measurable. Full reasoning and failure-mode notes live in the docstrings of [`train.py`](train.py).
 
@@ -80,7 +80,7 @@ Each experiment isolates a specific transfer-learning technique so its contribut
 - Basic augmentation (flip, rotation, mild color jitter), Adam, `StepLR`.
 - **Goal:** establish a floor and gauge how far frozen ImageNet features get us. Since galaxies look nothing like ImageNet, this is expected to be weak — and it is (45%).
 
-### Experiment 2 — Advanced Augmentation + Fine-Tuning ⭐
+### Experiment 2 — Advanced Augmentation + Fine-Tuning 
 - **Unfreeze** the last residual blocks (94% of params) with **differential learning rates** (backbone 10× lower than head).
 - Heavy, domain-appropriate augmentation: galaxies have 360° rotational symmetry and can be freely flipped, so aggressive rotation/flip/affine/blur is physically justified.
 - `AdamW` + `CosineAnnealingLR` + label smoothing.
@@ -93,7 +93,7 @@ Each experiment isolates a specific transfer-learning technique so its contribut
 
 ---
 
-## 🔍 Key Findings
+## Key Findings
 
 **More sophisticated ≠ automatically better.** Experiment 3 — despite using the most advanced techniques — did **not** beat Experiment 2 (73.7% vs 76.4%). Two reasons:
 
@@ -104,7 +104,7 @@ This is a genuine, documented result: the fanciest method is only worth it if yo
 
 ---
 
-## 🔬 Beyond Accuracy: Explainability, Calibration & TTA
+## Beyond Accuracy: Explainability, Calibration & TTA
 
 A single accuracy number says nothing about *where* a model looks, *whether its confidence can be trusted*, or *whether cheap inference-time gains are left on the table*. [`analyze.py`](analyze.py) answers all three on the held-out test set:
 
@@ -112,7 +112,7 @@ A single accuracy number says nothing about *where* a model looks, *whether its 
 python analyze.py   # calibration + TTA + Grad-CAM, writes plots to results/plots/
 ```
 
-### 1. Test-time augmentation: +3.3 points for free 🚀
+### 1. Test-time augmentation: +3.3 points for free 
 
 Galaxy morphology has **no preferred orientation** — rotating or mirroring an image cannot change its class. That makes the 8 views of the dihedral group **D4** (rotations by 0°/90°/180°/270°, each optionally mirrored) physically equivalent, and 90° rotations/flips are *exact* on a raster grid — pure index permutations, zero resampling error. Averaging logits over all 8 views ([`src/tta.py`](src/tta.py)):
 
@@ -152,7 +152,7 @@ The most instructive view is the model's **most confident mistakes** — nearly 
 
 ---
 
-## 🛠 Engineering Highlights
+## Engineering Highlights
 
 Beyond the modeling, several real engineering problems were found and fixed:
 
@@ -164,7 +164,7 @@ Beyond the modeling, several real engineering problems were found and fixed:
 
 ---
 
-## 🖥 Interactive Web App
+## Interactive Web App
 
 A polished Flask + vanilla-JS web app ("precision astronomical instrument" theme) for live inference:
 
@@ -182,7 +182,7 @@ python app.py
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Clone and install
 
@@ -230,7 +230,7 @@ python app.py
 
 ---
 
-## ☁️ Running on Google Colab
+## ☁Running on Google Colab
 
 Colab's free T4 GPU trains this comfortably. In a GPU notebook (`Runtime → Change runtime type → T4 GPU`):
 
@@ -252,7 +252,7 @@ from google.colab import drive; drive.mount('/content/drive')
 
 ---
 
-## 📦 Pre-trained Weights
+## Pre-trained Weights
 
 Pre-trained checkpoints for all three experiments are available on the **[Releases page](https://github.com/ahmedashrafk13/image-classification/releases)**.
 
@@ -260,13 +260,13 @@ Download and drop the `.pth` files into `results/checkpoints/`, then run `python
 
 | File | Experiment | Val Accuracy |
 |---|---|:---:|
-| `exp2_best.pth` | Advanced Augmentation ⭐ | 77.4% |
+| `exp2_best.pth` | Advanced Augmentation | 77.4% |
 | `exp3_best.pth` | Progressive Unfreezing | 73.3% |
 | `exp1_best.pth` | Baseline | 47.2% |
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 image-classification/
@@ -293,7 +293,7 @@ image-classification/
 
 ---
 
-## 🌠 The 10 Morphology Classes
+## The 10 Morphology Classes
 
 | # | Class | Description |
 |:-:|---|---|
@@ -310,13 +310,13 @@ image-classification/
 
 ---
 
-## 🧰 Tech Stack
+## Tech Stack
 
 **PyTorch** · **torchvision** (ResNet-18, transforms) · **scikit-learn** (stratified splits, metrics) · **h5py** (dataset I/O) · **NumPy** · **matplotlib** / **seaborn** (plots) · **Flask** (web app)
 
 ---
 
-## 🙏 Acknowledgements
+## Acknowledgements
 
 - **Dataset:** [Galaxy10 DECals](https://github.com/henrysky/Galaxy10) by Henry Leung & Jo Bovy, built on [Galaxy Zoo](https://www.zooniverse.org/projects/zookeeper/galaxy-zoo/) labels and [DESI Legacy Imaging Surveys](https://www.legacysurvey.org/) imaging.
 - **Backbone:** ResNet-18 (He et al., 2015), ImageNet-pretrained via torchvision.
