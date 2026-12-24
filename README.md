@@ -15,20 +15,20 @@ Multi-class classification of galaxy morphology from telescope imagery, using **
 
 ## Table of Contents
 
-- [Results](#-results)
-- [Dataset](#-dataset)
-- [Approach: Three Experiments](#-approach-three-experiments)
-- [Key Findings](#-key-findings)
-- [Beyond Accuracy: Explainability, Calibration & TTA](#-beyond-accuracy-explainability-calibration--tta)
-- [Engineering Highlights](#-engineering-highlights)
-- [Interactive Web App](#-interactive-web-app)
-- [Getting Started](#-getting-started)
-- [Running on Google Colab](#-running-on-google-colab)
-- [Pre-trained Weights](#-pre-trained-weights)
-- [Project Structure](#-project-structure)
-- [The 10 Morphology Classes](#-the-10-morphology-classes)
-- [Tech Stack](#-tech-stack)
-- [Acknowledgements](#-acknowledgements)
+- [Results](#results)
+- [Dataset](#dataset)
+- [Approach: Three Experiments](#approach-three-experiments)
+- [Key Findings](#key-findings)
+- [Beyond Accuracy: Explainability, Calibration & TTA](#beyond-accuracy-explainability-calibration--tta)
+- [Engineering Highlights](#engineering-highlights)
+- [Interactive Web App](#interactive-web-app)
+- [Getting Started](#getting-started)
+- [Running on Google Colab](#running-on-google-colab)
+- [Pre-trained Weights](#pre-trained-weights)
+- [Project Structure](#project-structure)
+- [The 10 Morphology Classes](#the-10-morphology-classes)
+- [Tech Stack](#tech-stack)
+- [Acknowledgements](#acknowledgements)
 
 ---
 
@@ -43,7 +43,7 @@ All metrics are on a held-out **test set** (10% stratified split, never seen dur
 | **3 — Progressive** | OneCycleLR · Mixup · RandAugment | 73.7% | 0.958 | up to 100% |
 | **2 + dihedral TTA** | Exp 2 averaged over 8 physically-equivalent views | **79.7%** | **0.972** | — (inference-only) |
 
-**Experiment 2 is the best trained model**; **dihedral test-time augmentation** adds another +3.3 points with zero retraining ([details below](#-beyond-accuracy-explainability-calibration--tta)). The web app serves Exp 2 with TTA and calibrated confidences.
+**Experiment 2 is the best trained model**; **dihedral test-time augmentation** adds another +3.3 points with zero retraining ([details below](#beyond-accuracy-explainability-calibration--tta)). The web app serves Exp 2 with TTA and calibrated confidences.
 
 ### Best model — Experiment 2
 
